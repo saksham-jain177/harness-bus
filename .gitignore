@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+.botchat_id
+.env
+.env.*
+secrets/
+*.key
+*.pem
+*.token
+.harness-bus/
+bus-local.toml
