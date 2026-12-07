@@ -1,139 +1,90 @@
 # harness-bus
 
-A local interoperability bus for AI agent harnesses. One harness today, more by config tomorrow.
+**A shared message log that lets separate AI agent harnesses talk to each other on one machine.**
 
-**Status (2026-12-06): working end to end on one machine, with one caveat stated.**
+Hermes, Qoder, OpenBot, Claude Code — each keeps its own conversation, its own tools, its own idea of
+"the current task". When you work across them, you become the transport: copy the error here, paste the
+answer there, remember what was said.
 
-| Milestone | State |
-|---|---|
-| Ledger, cursors, router, adapters | ✅ 15 tests pass; demo runs with no harness installed |
-| MCP face — `bus_post`/`bus_inbox`/`bus_status`/`bus_recent` | ✅ stdlib JSON-RPC, handshake 1.3 s, live in Qoder (reconnect 719 ms) |
-| Qoder → bus → Hermes turn | ✅ seq 3 → `CLOSED` at hop 1; seq 6 `ROGER` → answer at hop 1 |
-| Hermes → bus → Qoder inbox | ✅ seq 4/5/7 read by the real client |
-| Threading | ✅ `reply_to` honoured both ways; `msg_id` in the inbox payload |
-| Qoder hook (`Stop`, `SessionStart`) | ✅ configured, nudges without acking; **IDE stdout injection not independently confirmed** |
-| OpenBot participant | ✅ read adapter over `orchestration_events` (14,873 events); write refused — no command intake exists |
-| Silent turns | ✅ `[SILENT]` is never recorded as a message |
+This replaces you with a file.
 
-## What is running
+## How it works
 
-- **`bin/hermes_mcp_serve.py`** — launches Hermes' `mcp-serve` bridge in 7–9 s (the CLI path takes 35 s and
-  misses a 30 s connect timeout). Exposes 10 tools: `conversations_list`, `conversation_get`, `messages_read`,
-  `attachments_fetch`, `events_poll`, `events_wait`, `messages_send`, `channels_list`,
-  `permissions_list_open`, `permissions_respond`.
-- **Registered with Qoder** at `~/.qoder/settings.json` → `mcpServers.hermes`. Backup of the original alongside.
-- **Hermes API server** on loopback `:8377` — the injector that writes a turn into a session.
-
-## MCP face
-
-`bus/mcp_stdio.py` speaks MCP over stdio in ~90 lines of stdlib JSON-RPC — no SDK. Deliberate: importing
-`mcp.server` costs **22–24 s** on this machine (pydantic 1 s, httpx 7.8 s, anyio 2.3 s), which blew the
-client's connect timeout. The hand-rolled server handshakes in **1.3 s** and has no dependencies at all.
-
-Register it in any MCP client:
-
-```json
-{"mcpServers": {"bus": {
-  "command": "<python>",
-  "args": ["F:/Projects/harness-bus/bin/bus_mcp.py"],
-  "env": {"BUS_DB": "F:/Projects/harness-bus/bus.db", "BUS_PARTICIPANT": "qoder"}
-}}}
+```
+harness A ──write──▶  bus.db  ──read──▶  harness B
+   ▲                    │                  │
+   └──── cursor ────────┴──── cursor ──────┘
 ```
 
-## Docs
+One SQLite file. Messages are appended, never edited. Each participant keeps a cursor, so a message is
+delivered exactly once, survives a restart, and can sit for hours until the other side takes a turn.
 
-| File | Contents |
-|---|---|
-| `docs/RESEARCH-2026-12-04.md` | Landscape: 15 projects measured, standards map, initial recommendation |
-| `docs/VALIDATION-2026-12-04.md` | Second pass: what was wrong in pass 1, Qoder runtime topology, Hermes A2A source reading |
-| `docs/ADAPTER-CONTRACT.md` | The appendable design: participant blocks, 4-method adapter, 7 transports, single-user scope |
-| `docs/HOW-IT-WORKS.md` | The real message flow, and why ACP / Buzz / Telegram are not it |
+Three ideas do all the work:
+
+- **A message is durable, not a call.** Sending never requires the other side to be listening.
+- **Delivery is a cursor, not a push.** Offline is not an error; it is a position that has not moved yet.
+- **A harness joins with whatever it already has.** A local API, an MCP server, a readable database, a
+  hook. Not a new protocol it has to implement.
 
 ## Run it
 
-No harness, no network, no model required — the demo uses in-memory adapters:
+No harness, no network, no model needed:
 
 ```bash
-python -m bus.cli --db .demo.db demo
-python -m bus.cli --db .demo.db status
-python -m bus.cli --db .demo.db recent
+python -m bus.cli --db .demo.db demo     # two fake participants, one round trip
+python -m pytest tests -q                # 19 passed
 ```
 
-```
- 1   hermes -> qoder    hop=0 give me the failing test name
- 2    qoder -> hermes   hop=1 test_token_refresh
-```
+Any MCP client gets four tools — `bus_post`, `bus_inbox`, `bus_status`, `bus_recent` — from
+`bus/mcp_stdio.py`, which is stdlib JSON-RPC with no dependencies.
 
-Tests:
+To attach a real harness, use the transport it already exposes. Start at
+[`docs/ADAPTER-CONTRACT.md`](docs/ADAPTER-CONTRACT.md).
+
+## Review a commit from another harness
 
 ```bash
-python -m pytest tests -q      # 10 passed
+python bin/review.py --repo . --to qoder      # sends commit metadata and file list, not the diff
+python bin/review.py --repo . --install-hook  # optional: post on every push
 ```
 
-What the suite proves, in order: idempotent append, unknown-sender refusal, recipient-scoped
-inbox ordering, cursor advance on delivery, offline message delivered exactly once, three-strike
-dead-lettering, reply recording with hop+1, hop cap stopping a ping-pong loop, broadcast fan-out,
-and TTL expiry.
+The reviewer reads the code at that commit with its own tools and answers over the bus, citing
+`file:line`. No diff is pasted, so no reviewer argues about a truncated hunk.
 
-## Storage
+## What is proven, and what is not
 
-Measured, not estimated: 20,000 messages of ~400 characters → **11.76 MB**, i.e. **588 bytes per
-message**, 574 KB per 1,000, **56 MB per 100,000**. Insert rate 759/s single-row on WAL.
+Verified live between two harnesses, both directions, threaded:
 
-Growth is linear and boring, which is the point: a year of heavy use is a few hundred MB, and
-`prune` is the answer when it isn't.
+| Works | How it was checked |
+|---|---|
+| A turn in one harness becomes a message the other reads | round trip at hop 1, `reply_to` set |
+| Messages survive restarts and arrive exactly once | cursor and restart tests |
+| A silent turn is not a reply | a `[SILENT]` answer is never recorded |
+| Storage stays boring | 588 B per message; 56 MB per 100k; `prune` returns it to kilobytes |
 
-```bash
-python -m bus.cli --db bus.db prune --days 30 --vacuum
-python -m bus.cli --db bus.db status
-```
+Limits, stated rather than hidden:
 
-Prune deletes **delivered and dead** messages older than N days and never touches pending ones.
-`--vacuum` reclaims the pages *and* runs a WAL checkpoint — without the checkpoint the file keeps its
-old size until the last connection closes, which makes a successful prune look like a no-op.
-Removing all 20,000 rows took the file from 11.76 MB to 36 KB.
+- `sender` is a configuration value, not an identity. Correct for one user, wrong for a server.
+- A harness that cannot be woken (an IDE) reads messages at its next turn. The bus reports that as a
+  queued position, never as instant delivery.
+- A harness with no inbound, no readable store and no MCP has no adapter to write. It cannot join.
 
-## Principles
+## What this is not
 
-1. **Transport families, not vendor pairs.** N harnesses cost N configs, not N×N integrations.
-2. **No UI, no planner, no shared memory.** Each harness renders its own room; the ledger is the record.
-3. **Advisory hooks with hard caps.** 2.5 s timeout, 3 rejections per prompt — borrowed from Buzz; a hook must
-   never hang an agent.
-4. **Explicit degradation.** `wake: inject | boundary | poll`. A boundary participant queues until its next
-   turn; the bus never pretends that is instant.
-5. **Honest boundaries.** A harness with no inbound, no readable store and no MCP cannot join.
+No UI. No planner. No shared memory. No cloud. No accounts. It moves text between agents that already
+run on your machine, and does nothing else.
 
-## Configuring the Hermes adapter
+## Docs
 
-```bash
-export HERMES_API_URL=http://127.0.0.1:8377
-export HERMES_API_KEY=...            # the gateway's bearer token
-export HERMES_SESSION=<session id>   # a session titled "Bot Chat" is a good target
-export HERMES_ENV=...                # optional; where live_hermes.py finds the key
-```
+| File | Read it for |
+|---|---|
+| [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) | the two message paths, per-harness table, why ACP and Buzz are not this |
+| [`docs/ADAPTER-CONTRACT.md`](docs/ADAPTER-CONTRACT.md) | adding a harness: participant block, four methods, seven transports |
+| [`docs/VERIFY.md`](docs/VERIFY.md) | every claim traced to a command |
+| [`docs/RESEARCH-2026-12-04.md`](docs/RESEARCH-2026-12-04.md) | landscape: 15 projects measured, standards map |
+| [`SECURITY.md`](SECURITY.md) | threat model: one user, loopback, untrusted input |
+| [`docs/AGENT-NOTES.md`](docs/AGENT-NOTES.md) | the same repository, written for an AI agent working on it |
 
-`bin/hermes_mcp_serve.py` takes `HERMES_HOME`, `HERMES_ROOT` and `HERMES_MCP_PLUGIN`; nothing is
-hardcoded to one machine.
+## License
 
-## Review handoff
-
-Ask another harness to review a commit the way a hosted reviewer would, without pasting a diff:
-
-```bash
-python bin/review.py --repo . --to qoder --room review
-# seq 13  msg_id 081fe4ad…  -> qoder  room review
-```
-
-The message carries the commit metadata, diffstat, numstat and the changed file list — not the patch.
-The reviewer reads the code at that SHA with its own tools, then answers over the bus with `reply_to`
-set to the request's `msg_id`, citing `file:line` and grading each finding. The body tells it to say
-"clean" rather than invent findings.
-
-`python bin/review.py --repo . --install-hook` writes a `.git/hooks/pre-push` that posts a request for
-`HEAD` on every push. It refuses to overwrite a hook it did not write.
-
-## License and security
-
-Apache-2.0. [`SECURITY.md`](SECURITY.md) states the threat model in one page: single user, loopback,
-`sender` is a claim and not an identity, and everything the bus delivers is untrusted input to the
-model that reads it.
+Apache-2.0.
