@@ -1,132 +1,142 @@
 # Where this goes
 
-A plan, not a promise. Written 2026-12-07 after S called out four weak claims. Every factual sentence
-here has a source at the bottom.
+A plan, not a promise. Written 2026-12-07, revised the same day after an adversarial review over the bus
+(ledger seq 16). Where the review found an overclaim, the claim is cut, not defended.
 
 ## 0. What I got wrong
 
 | I said | Reality |
 |---|---|
-| "Buzz is hosted, so your data leaves the machine" | Buzz is open source (`block/buzz`, Apache-2.0, self-hostable). Its reference self-host stack is a Tailscale-only relay with Postgres, Redis and MinIO. S ran exactly that on a VPS for a team. The bus is smaller, not freer. |
-| "Harnesses are silos; they can't see each other" | They can, and cheaply. Claude Code keeps JSONL transcripts in `~/.claude/projects/`; Codex keeps `rollout-*.jsonl` under `~/.codex/sessions/`. Any agent with filesystem access can read another's history when prompted. |
-
-So the old pitch is dead. Here is what actually survives.
+| "Buzz is hosted, so your data leaves the machine" | `block/buzz` is Apache-2.0 and self-hostable. A community stack (`ciram-co/selfhost-buzz`, MIT) runs it as a **Tailscale-only relay** with Postgres, Redis and MinIO. The bus is smaller, not freer. |
+| "Harnesses are silos; they can't see each other" | They can. Claude Code keeps JSONL under `~/.claude/projects/<project>/<session>.jsonl` (~30-day retention); Codex keeps `rollout-*.jsonl` under `~/.codex/sessions/YYYY/MM/DD/`. |
 
 ## 1. The claim that holds
 
-Reading a transcript is not the same as being handed a message. A transcript read costs you:
+Reading transcripts is real, and so is `grep`. The delta is not "files cannot be searched" — it is:
 
-- **context** — you load the whole history to find one decision;
-- **format coupling** — a JSONL schema per harness, which changes;
-- **no addressing** — nothing says "this is for you, and this is the reply to that";
-- **no delivery semantics** — a file written while the reader is mid-turn is just a longer file;
-- **no provenance** — no record of who asked, who answered, in reply to what.
+- **structured addressing** — a message names a recipient and a thread; a file names a directory;
+- **managed delivery** — a cursor that advances once, survives a restart, never double-delivers;
+- **provenance** — who asked, who answered, in reply to what, at which hop;
+- **a wake contract** — `inject | boundary | poll` declared per participant, so nobody pretends an IDE
+  was interrupted.
 
-The bus is not the eyes. It is the **mailbox with an index**: addressed, threaded, replayable, and cheap
-because a message carries a decision, not a session. That is the defensible sentence:
+That is the sentence that survives an interviewer who has grepped a JSONL:
 
-> Other agents can read your logs. This one gets a letter — addressed, threaded, replayed on demand,
-> and it costs a sentence instead of a transcript.
+> Other agents can read your logs. This one gets a letter: addressed, threaded, delivered once,
+> and replayed on demand — with a queue position that survives a restart.
+
+**The cost claim is a hypothesis, not a fact.** A handoff may cost less than a cold transcript read, but
+`grep` is one tool call. §7 measures cold read, grep and bus read like-for-like before any README says
+"cheaper".
 
 ## 2. Generalising past "harness XYZ" — the OpenAI shim
 
-The excuse I gave was "write an adapter per harness". The general answer already exists in the wild:
-**OpenHands agent-server exposes `/v1/chat/completions` where the "model" is a full agent.** A request
-runs the agent's whole tool loop and returns the final text in OpenAI shape. Conversation continuity
-rides in a response header.
+Precedent, verified: OpenHands agent-server exposes `/v1/chat/completions` **and** `/v1/responses` and
+supports SSE, where the "model" runs a full agent loop and returns final text in OpenAI shape.
 
-Do the same here:
+That makes the shim plausible, not solved. A harness with a custom base-URL field is **not supported on
+day zero** — it is supported once these are answered:
 
-```
-bus/gateway.py     one process, two routes
-  GET  /v1/models            participants as models: agent/qoder, agent/atlas, ...
-  POST /v1/chat/completions  append a message, wait for the reply, return it as a completion
-```
+| Failure mode | What it means |
+|---|---|
+| Timeouts | A full agent turn is minutes; client connect and validation probes are seconds. A blocking endpoint gets rejected or retried before the turn ends. |
+| Continuity | OpenHands works because the client echoes `X-OpenHands-ServerConversation-ID`. Generic clients discard response headers, so turn 2 starts fresh. |
+| Payload fields | Callers send `tools`, `tool_choice`, `response_format`, images. An agent-as-model can neither honour nor honestly ignore them. |
+| Validation | Clients probe model IDs and capabilities. `agent/qoder` may fail a name check; some clients only speak `/v1/responses`. |
+| Recursion | A to B to A livelock. The ledger has a hop cap; the gateway must enforce it too. |
+| Auth | Exposing HTTP means loopback binding, a per-participant bearer, and a rule for several model names under one key. |
 
-Any harness with a "custom base URL" field — which is now most of them — can address another harness
-**without an adapter existing yet**. That is the honest answer to "why isn't XYZ supported": if it can
-call an OpenAI-compatible endpoint, it is supported on day zero; if it can't, it needs ~80 lines.
+No SSE unless it is implemented — so the honest line is **"clients with hard timeouts cannot use the
+shim"**, not a neutral limitation. Effort is not 2 days until the matrix exists: which harnesses on this
+machine accept a base URL, and what each one validates.
 
-State the limits instead of hiding them: the call blocks for a whole turn, streaming is one chunk at
-the end, and the caller cannot see the callee's tool calls.
+Three integration paths, named for this machine:
 
-Two integration paths, not one:
-
-| Path | For | Cost |
+| Path | Today's users | Cost |
 |---|---|---|
-| MCP stdio (exists) | harnesses that expose tools but not model routing | 4 tools, no change to the harness |
-| OpenAI shim (new) | harnesses that accept a custom base URL | one process, zero per-harness code |
+| MCP stdio (exists) | Qoder; any client that loads MCP servers | four tools, no change to the harness |
+| OpenAI shim (new) | harnesses that accept a custom base URL and tolerate a blocking turn | one process, zero per-harness code |
+| Adapters (exists) | Hermes (HTTP inject), OpenBot (SQLite cursor) — no MCP, no model routing | ~80 lines each |
 
-## 3. A decision layer, and why it belongs here
+## 3. Routing is not part of the core
 
-Cloudflare released **Clef** (Apache-2.0 weights, 209 ms median, Clef-flash 38.8 ms) and Google shipped
-**Gemini Decision 1** with a Decisions API. These models do not write prose: you give them a state and a
-set of typed questions, they return a probability per allowed answer. Typesafe's Jev is the same family.
+A router inside this repo would contradict the README's "no planner". So:
 
-A bus has exactly one decision to make per message, and it is currently made by a human typing `--to`:
+- **core stays dumb** — ledger, cursors, idempotency, retry, dead-letter, prune;
+- **routing is a separate opt-in process** that only *writes a suggestion* onto the envelope
+  (`route: {to, p}`); it never delivers and never pages anyone;
+- **delivery stays explicit** — `--to` is the default and the fallback when no router runs.
 
-```
-decision: route      which participant handles this, or hold
-decision: kind       request | status | review | escalate
-decision: escalate   does this wake S on Telegram, or wait
-```
+If a decision model is used, it is Clef-flash on Workers AI (**38.8 ms median, hosted**; self-hosted
+weights will not be that fast) or Jev, returning a probability over typed answers. Two fields, not one
+enum: `kind: request | status | review` is the payload class, `notify: hold | page` is policy. Mixing
+them would break the envelope.
 
-Store the answer on the envelope (`decision: {question, chosen, p}`) so it is auditable, and fall back
-to explicit addressing when no decision model is configured. This is the one place a model belongs in
-this repo: a 40 ms typed answer in the *router*, never free-form text in the *ledger*. It also gives the
-project a second leg that is not "another chat app".
+This does not reduce the adapter count — adapters are transports, routing chooses a recipient. It removes
+a *manual reader* from the loop, as a fallback for messages that have no explicit recipient.
 
-## 4. What the Python actually does
+## 4. Trust is the attack surface
 
-Answering the blunt question: no, it does not save tokens today, and it is not a plugin.
+The first interview hit is trust, not features:
+
+- **Identity is configuration.** A can write as B, and the shim adds a network listener that makes it
+  worse. For now: loopback only, a per-participant bearer, hop and depth caps, and the sentence "this
+  deliberately extends trust — that is the product, and `SECURITY.md` says so".
+- **A delivered message is instructions, not data.** A poisoned line in A becomes a directive for a
+  tool-using B. The control is the receiving harness's approvals; the bus never auto-executes delivered
+  text, and says so out loud.
+- **Crash semantics.** Exactly-once needs append, cursor and adapter record to agree after a death
+  mid-turn. The cursor advances only after the adapter reports delivery; a crash re-delivers and `msg_id`
+  dedupes. The gateway needs the same retry and idempotency contract, plus request IDs and a defined
+  meaning for 5xx.
+- **Where the standards sit.** MCP is tools, A2A is task handoff between HTTP agents, ACP is a host
+  spawning an agent CLI, Buzz is a Nostr relay with hook tools. This repo is a local durable ledger; the
+  comparison lives in `docs/HOW-IT-WORKS.md` and belongs one click from the README.
+
+## 5. What the Python actually does
+
+No, it does not save tokens today, and it is not a plugin.
 
 | File | Job | Not its job |
 |---|---|---|
 | `bus/store.py` | append, cursors, retry, dead-letter, prune | transport |
-| `bus/router.py` | pending → adapter → record reply | decide who should answer |
+| `bus/router.py` | pending to adapter to record reply | decide who should answer |
 | `bus/mcp_stdio.py` | four tools over stdio, stdlib only | speak to a harness directly |
 | `bus/adapters/*` | one harness each: HTTP inject, SQLite cursor | hold state |
 | `bin/pump.py` | turn ledger rows into real turns | choose policy |
-| `bin/review.py` | commit metadata → review request | read the diff |
-
-The token argument is real but **unmeasured**, so treat it as a hypothesis: a handoff as a 200-token
-message versus a 20k-token transcript read. Plan §7 measures it before any README claims it.
-
-## 5. Architecture, revised
-
-Not bigger. Smaller:
-
-```
-core        ledger + cursors + idempotency          unchanged
-entry       MCP stdio | OpenAI shim | CLI           two new surfaces, one process
-adapters    only for harnesses with neither         Hermes inject, OpenBot event-log
-decision    optional, routing only                  Clef / Jev / Decision 1, or none
-```
-
-The gateway and the decision layer **reduce** the adapter count, which is the opposite of overengineering.
+| `bin/review.py` | commit metadata to review request | read the diff |
 
 ## 6. Options
 
 | | Scope | Effort | Risk |
 |---|---|---|---|
-| A | Ship as is; add the OpenAI shim | ~2 days | low — precedent exists (OpenHands) |
-| B | A + decision-based routing with Clef-flash | ~4–5 days | medium — needs an account/key, and a fallback path |
-| C | Multi-user, hosted, signed envelopes, ACLs | weeks | high — different product; `SECURITY.md` already says why |
+| A | Ship as is; measure the four numbers in §7 | ~1 day | low — no new surface |
+| B | A plus the OpenAI shim, with the failure matrix answered | ~3–4 days | medium — timeouts and continuity are real work |
+| C | B plus an opt-in router process (Clef-flash / Jev), suggestion only | +2 days | medium — a key, a fallback, a schema change |
+| D | Multi-user, signed envelopes, ACLs, hosted | weeks | out of scope; `SECURITY.md` argues why |
 
-Recommendation: **A now, B as the differentiator, C never in this repo.**
+Recommendation: **A, then B. C only if measurement shows routing is the actual bottleneck. D never here.**
 
 ## 7. Measure before claiming
 
-1. Tokens per handoff: same task, transcript-read vs bus message. Report both numbers.
-2. Routing accuracy: Clef-flash vs explicit `--to`, on 20 real messages from the existing ledger.
-3. Gateway latency: p50/p95 for a full agent turn, stated as slow and blocking.
+1. **Handoff cost, like-for-like** — cold transcript read, `grep` for the decision, and a bus read of the
+   same decision. Report all three; the token claim survives only if grep is the worse path.
+2. **Routing accuracy** — a router's `to` versus the recipient a human chose, on the last 20 real
+   messages in this ledger.
+3. **Shim latency** — p50/p95 for a full turn, plus how many harnesses on this machine accept a base URL
+   at all.
+4. **Crash test** — kill a participant mid-turn, restart, confirm one delivery and no duplicate.
 
-## Sources
+## 8. Sources
 
 - `block/buzz` — Apache-2.0, self-hostable: github.com/block/buzz
-- Self-host reference stack (Tailscale + relay + Postgres/Redis/MinIO): github.com/ciram-co/selfhost-buzz
-- Claude Code transcripts: `~/.claude/projects/*.jsonl`; Codex: `~/.codex/sessions/**/rollout-*.jsonl`
-- Agent-as-model precedent: docs.openhands.dev/sdk/guides/agent-server/openai-gateway
-- Clef: developers.cloudflare.com/changelog/post/2026-10-01-clef-workers-ai (209 ms / 38.8 ms, Apache-2.0 weights)
-- Jev: typesafe.ai — decision models, typed outputs
-- Gemini Decision 1 / Decisions API, Nov 2026
+- Community self-host stack (Tailscale-only relay, Postgres/Redis/MinIO, MIT, not designated by Block):
+  github.com/ciram-co/selfhost-buzz
+- Claude Code transcripts: `~/.claude/projects/<project>/<session>.jsonl`; Codex:
+  `~/.codex/sessions/**/rollout-*.jsonl`
+- Agent-as-model precedent, `/v1/chat/completions`, `/v1/responses`, SSE:
+  docs.openhands.dev/sdk/guides/agent-server/openai-gateway
+- Clef: Cloudflare, Apache-2.0 weights on HF, hosted medians 209 ms / 38.8 ms —
+  developers.cloudflare.com/changelog/post/2026-10-01-clef-workers-ai
+- Jev: TypeSafe AI, Sept 2026, typed calibrated decisions
+- Gemini Decision 1 / Decisions API — introduced 11 Nov 2026
