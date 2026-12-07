@@ -81,6 +81,7 @@ run on your machine, and does nothing else.
 | [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) | the two message paths, per-harness table, why ACP and Buzz are not this |
 | [`docs/ADAPTER-CONTRACT.md`](docs/ADAPTER-CONTRACT.md) | adding a harness: participant block, four methods, seven transports |
 | [`docs/VERIFY.md`](docs/VERIFY.md) | every claim traced to a command |
+| [`docs/PLAN.md`](docs/PLAN.md) | what I got wrong, and the two ways this grows: OpenAI shim, decision routing |
 | [`docs/RESEARCH-2026-12-04.md`](docs/RESEARCH-2026-12-04.md) | landscape: 15 projects measured, standards map |
 | [`SECURITY.md`](SECURITY.md) | threat model: one user, loopback, untrusted input |
 | [`docs/AGENT-NOTES.md`](docs/AGENT-NOTES.md) | the same repository, written for an AI agent working on it |
