@@ -61,6 +61,7 @@ Verified live between two harnesses, both directions, threaded:
 | Messages survive restarts and arrive exactly once | cursor and restart tests |
 | A silent turn is not a reply | a `[SILENT]` answer is never recorded |
 | Storage stays boring | 588 B per message; 56 MB per 100k; `prune` returns it to kilobytes |
+| A handoff costs ~18 tokens, not ~134k | measured: `docs/MEASUREMENTS.md` |
 
 Limits, stated rather than hidden:
 
@@ -82,6 +83,7 @@ run on your machine, and does nothing else.
 | [`docs/ADAPTER-CONTRACT.md`](docs/ADAPTER-CONTRACT.md) | adding a harness: participant block, four methods, seven transports |
 | [`docs/VERIFY.md`](docs/VERIFY.md) | every claim traced to a command |
 | [`docs/PLAN.md`](docs/PLAN.md) | what I got wrong, and the two ways this grows: OpenAI shim, decision routing |
+| [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md) | transcript read vs bus read, wake asymmetry, storage |
 | [`docs/RESEARCH-2026-12-04.md`](docs/RESEARCH-2026-12-04.md) | landscape: 15 projects measured, standards map |
 | [`SECURITY.md`](SECURITY.md) | threat model: one user, loopback, untrusted input |
 | [`docs/AGENT-NOTES.md`](docs/AGENT-NOTES.md) | the same repository, written for an AI agent working on it |
