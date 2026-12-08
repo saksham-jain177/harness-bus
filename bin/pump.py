@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from bus.adapters import HermesApiAdapter  # noqa: E402
+from bus.adapters import ClaudeCodeAdapter, HermesApiAdapter  # noqa: E402
 from bus.models import Receipt  # noqa: E402
 from bus.router import pump  # noqa: E402
 from bus.store import Store  # noqa: E402
@@ -81,6 +81,13 @@ class _Unavailable:
 
 def build_adapters(only: str | None) -> dict:
     adapters: dict = {}
+    if only in (None, "claude"):
+        try:
+            claude = ClaudeCodeAdapter()
+            health = claude.health()
+            adapters["claude"] = claude if health.get("ok") else _Unavailable("claude", health.get("error", "down"))
+        except Exception as exc:  # noqa: BLE001 - a broken CLI must not stop the pump
+            print(f"pump: claude skipped — {type(exc).__name__}: {exc}", file=sys.stderr)
     if only in (None, "hermes"):
         try:
             adapter = HermesApiAdapter(key=api_key())

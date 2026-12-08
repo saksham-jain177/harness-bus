@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-Wake = Literal["inject", "boundary", "poll"]
+Wake = Literal["inject", "boundary", "poll", "spawn"]  # spawn = start a headless turn
 State = Literal["pending", "delivered", "dead"]
 
 
