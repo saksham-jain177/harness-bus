@@ -12,11 +12,11 @@ from bus.models import Envelope
 
 def script(tmp_path, output: str, exit_code: int = 0):
     path = tmp_path / "fake_cli.py"
-    path.write_text(textwrap.dedent(f"""\
+    path.write_text("# -*- coding: utf-8 -*-\n" + textwrap.dedent(f"""\
         import sys
         print({output!r})
         sys.exit({exit_code})
-        """))
+        """), encoding="utf-8")
     return [sys.executable, str(path)]
 
 
@@ -54,7 +54,7 @@ def test_unknown_profile_is_refused():
 
 
 def test_qoder_not_logged_in_is_undelivered(tmp_path):
-    a = QoderCliAdapter(binary=script(tmp_path, "Not logged in · Please run /login"))
+    a = QoderCliAdapter(binary=script(tmp_path, "Not logged in - Please run /login"))
 
     r = a.send(Envelope(body="hi", sender="hermes", recipient="qoder"))
 

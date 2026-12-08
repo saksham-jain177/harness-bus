@@ -17,11 +17,11 @@ from bus.models import Envelope
 def script(tmp_path, output: str, exit_code: int = 0):
     """A stand-in for the claude CLI: prints `output`, exits with `exit_code`."""
     path = tmp_path / "fake_claude.py"
-    path.write_text(textwrap.dedent(f"""\
+    path.write_text("# -*- coding: utf-8 -*-\n" + textwrap.dedent(f"""\
         import sys
         print({output!r})
         sys.exit({exit_code})
-        """))
+        """), encoding="utf-8")
     return [sys.executable, str(path)]
 
 
