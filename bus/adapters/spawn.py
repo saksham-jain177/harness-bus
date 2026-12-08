@@ -40,19 +40,24 @@ class CliProfile:
     args: tuple[str, ...]  # "{prompt}" is replaced with the message
     login_marker: str = "not logged in"
     timeout: int = DEFAULT_TIMEOUT
+    default_model: str | None = None   # pinned by default; override with <NAME>_MODEL
 
     def binary(self) -> str | None:
         override = os.environ.get(self.env_var, "").strip()
         if override:
             return override
-        found = shutil.which(self.default_binary)
-        return found
+        return shutil.which(self.default_binary)
+
+    def model(self) -> str | None:
+        env = os.environ.get(f"{self.name.upper()}_MODEL", "").strip()
+        return env or self.default_model
 
 
 # Six words each. A new headless CLI is a new line here, not a new module.
 PROFILES: dict[str, CliProfile] = {
     "claude": CliProfile("claude", "CLAUDE_BIN", "claude", ("-p", "{prompt}", "--output-format", "text")),
-    "qodercli": CliProfile("qodercli", "QODERCLI_BIN", "qodercli", ("-p", "{prompt}")),
+    "qodercli": CliProfile("qodercli", "QODERCLI_BIN", "qodercli", ("-m", "{model}", "-p", "{prompt}"),
+                           default_model="deepseek/deepseek-v4.1-flash-1017-free"),
     "codex": CliProfile("codex", "CODEX_BIN", "codex", ("exec", "{prompt}")),
     "gemini": CliProfile("gemini", "GEMINI_BIN", "gemini", ("-p", "{prompt}")),
 }
@@ -86,7 +91,10 @@ class SpawnAdapter:
         if not self.binary:
             raise FileNotFoundError(f"{self.profile.name} CLI not found (set {self.profile.env_var})")
         head = self._head()
-        tail = [a.replace("{prompt}", prompt) for a in self.profile.args]
+        model = self.profile.model()
+        if "{model}" in self.profile.args and not model:
+            raise FileNotFoundError(f"{self.profile.name} needs a model (set {self.profile.name.upper()}_MODEL)")
+        tail = [a.replace("{prompt}", prompt).replace("{model}", model or "") for a in self.profile.args]
         if os.name == "nt" and head and head[0].strip('"').lower().endswith((".cmd", ".bat")):
             return ["cmd", "/c", *head, *tail]
         return [*head, *tail]

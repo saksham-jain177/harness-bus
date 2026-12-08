@@ -29,6 +29,14 @@ def pump(
         for env in store.pending(pid, limit, after_seq=cursor):
             receipt = adapter.send(env)
             if not receipt.delivered:
+                # A spawned harness may answer over the bus instead of on stdout (it has
+                # the bus MCP). If the answer is already in the ledger, the message was
+                # delivered -- the adapter simply could not see it.
+                if store.reply_exists(env.msg_id):
+                    store.mark(env.seq, "delivered")
+                    store.advance_cursor(pid, env.seq)
+                    report.sent += 1
+                    continue
                 state = store.fail(env.seq, max_attempts=max_attempts)
                 report.dead += state == "dead"
                 report.failed += state != "dead"
@@ -41,6 +49,8 @@ def pump(
             reply = (receipt.reply or "").strip()
             if not reply or reply.upper().startswith("[SILENT]"):
                 continue
+            if store.reply_exists(env.msg_id):
+                continue  # the harness already answered over the bus
             reply = Envelope(
                 body=reply,
                 room=env.room,

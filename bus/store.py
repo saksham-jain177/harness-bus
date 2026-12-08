@@ -168,6 +168,17 @@ class Store:
         except OSError:
             return 0
 
+    def reply_exists(self, msg_id: str) -> bool:
+        """True if some participant already answered this message over the bus.
+
+        A harness with the bus MCP posts its own reply; a spawn adapter that also
+        returns text would then record the same answer twice. This is the guard.
+        """
+        row = self.db.execute(
+            "SELECT 1 FROM messages WHERE reply_to=? LIMIT 1", (msg_id,)
+        ).fetchone()
+        return row is not None
+
     def recent(self, limit: int = 20) -> list[Envelope]:
         rows = self.db.execute(
             "SELECT * FROM messages ORDER BY seq DESC LIMIT ?", (limit,)
