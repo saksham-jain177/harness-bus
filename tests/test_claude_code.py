@@ -49,7 +49,7 @@ def test_not_logged_in_is_reported_as_undelivered(tmp_path):
     r = a.send(Envelope(body="hello", sender="hermes", recipient="claude"))
 
     assert not r.delivered
-    assert "login" in r.detail.lower()
+    assert "logged in" in r.detail.lower()
 
 
 def test_nonzero_exit_is_reported_as_undelivered(tmp_path):

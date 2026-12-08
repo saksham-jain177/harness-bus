@@ -2,5 +2,7 @@
 
 from .claude_code import ClaudeCodeAdapter
 from .hermes_api import HermesApiAdapter
+from .qoder_cli import QoderCliAdapter
+from .spawn import PROFILES, SpawnAdapter
 
-__all__ = ["ClaudeCodeAdapter", "HermesApiAdapter"]
+__all__ = ["ClaudeCodeAdapter", "HermesApiAdapter", "QoderCliAdapter", "SpawnAdapter", "PROFILES"]

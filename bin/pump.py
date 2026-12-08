@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from bus.adapters import ClaudeCodeAdapter, HermesApiAdapter  # noqa: E402
+from bus.adapters import ClaudeCodeAdapter, HermesApiAdapter, QoderCliAdapter  # noqa: E402
 from bus.models import Receipt  # noqa: E402
 from bus.router import pump  # noqa: E402
 from bus.store import Store  # noqa: E402
@@ -81,6 +81,13 @@ class _Unavailable:
 
 def build_adapters(only: str | None) -> dict:
     adapters: dict = {}
+    if only in (None, "qoder"):
+        try:
+            qoder = QoderCliAdapter()
+            health = qoder.health()
+            adapters["qoder"] = qoder if health.get("ok") else _Unavailable("qoder", health.get("error", "down"))
+        except Exception as exc:  # noqa: BLE001
+            print(f"pump: qoder skipped — {type(exc).__name__}: {exc}", file=sys.stderr)
     if only in (None, "claude"):
         try:
             claude = ClaudeCodeAdapter()
