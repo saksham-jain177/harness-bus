@@ -79,20 +79,29 @@ class _Unavailable:
         return None
 
 
-def build_adapters(only: str | None) -> dict:
+def build_adapters(only: str | None, health: bool = True) -> dict:
     adapters: dict = {}
     if only in (None, "qoder"):
         try:
             qoder = QoderCliAdapter()
-            health = qoder.health()
-            adapters["qoder"] = qoder if health.get("ok") else _Unavailable("qoder", health.get("error", "down"))
+            # A health check on a spawn adapter is a full model turn. On a timer that is
+            # 40s of latency per tick, so --no-health trusts the adapter and lets a real
+            # failure surface through send() with the usual retry and dead-letter.
+            ok, why = True, ""
+            if health:
+                h = qoder.health()
+                ok, why = bool(h.get("ok")), h.get("error", "down")
+            adapters["qoder"] = qoder if ok else _Unavailable("qoder", why)
         except Exception as exc:  # noqa: BLE001
             print(f"pump: qoder skipped — {type(exc).__name__}: {exc}", file=sys.stderr)
     if only in (None, "claude"):
         try:
             claude = ClaudeCodeAdapter()
-            health = claude.health()
-            adapters["claude"] = claude if health.get("ok") else _Unavailable("claude", health.get("error", "down"))
+            ok, why = True, ""
+            if health:
+                h = claude.health()
+                ok, why = bool(h.get("ok")), h.get("error", "down")
+            adapters["claude"] = claude if ok else _Unavailable("claude", why)
         except Exception as exc:  # noqa: BLE001 - a broken CLI must not stop the pump
             print(f"pump: claude skipped — {type(exc).__name__}: {exc}", file=sys.stderr)
     if only in (None, "hermes"):
@@ -116,9 +125,11 @@ def main() -> int:
     ap.add_argument("--once", action="store_true", help="one pass (default when --interval is 0)")
     ap.add_argument("--only", default=None, help="deliver only to this participant")
     ap.add_argument("--quiet", action="store_true", help="log only non-empty passes")
+    ap.add_argument("--no-health", action="store_true",
+                    help="skip adapter health checks (each one is a model turn on a spawn adapter)")
     args = ap.parse_args()
 
-    adapters = build_adapters(args.only)
+    adapters = build_adapters(args.only, health=not args.no_health)
     if not adapters:
         print("pump: no adapters available; nothing to drive", file=sys.stderr)
         return 2
