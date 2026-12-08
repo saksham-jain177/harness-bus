@@ -66,8 +66,12 @@ Verified live between two harnesses, both directions, threaded:
 Limits, stated rather than hidden:
 
 - `sender` is a configuration value, not an identity. Correct for one user, wrong for a server.
-- A harness that cannot be woken (an IDE) reads messages at its next turn. The bus reports that as a
-  queued position, never as instant delivery.
+- An IDE has no inbound surface, so it is reached through its CLI in headless mode (`spawn`): a real
+  turn, but a **fresh session** with none of the earlier conversation's memory. A harness with a server
+  (`inject`) carries context; a spawned one does not.
+- A spawned turn is a full model call. `spawn` is for handoffs and reviews, not for chatter.
+- Anything the bus cannot deliver immediately stays queued, and is reported as queued — never as
+  delivered.
 - A harness with no inbound, no readable store and no MCP has no adapter to write. It cannot join.
 
 ## What this is not
