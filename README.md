@@ -35,7 +35,7 @@ python -m bus.cli --db .demo.db demo     # two fake participants, one round trip
 python -m pytest tests -q                # 19 passed
 ```
 
-Any MCP client gets four tools — `bus_post`, `bus_inbox`, `bus_status`, `bus_recent` — from
+Any MCP client gets five tools — `bus_post`, `bus_inbox`, `bus_ack`, `bus_status`, `bus_recent` — from
 `bus/mcp_stdio.py`, which is stdlib JSON-RPC with no dependencies.
 
 To attach a real harness, use the transport it already exposes. Start at
@@ -90,6 +90,7 @@ run on your machine, and does nothing else.
 | [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md) | transcript read vs bus read, wake asymmetry, storage |
 | [`docs/RESEARCH-2026-12-04.md`](docs/RESEARCH-2026-12-04.md) | landscape: 15 projects measured, standards map |
 | [`SECURITY.md`](SECURITY.md) | threat model: one user, loopback, untrusted input |
+| [`docs/REMOTE-PARTICIPANTS.md`](docs/REMOTE-PARTICIPANTS.md) | joining from another host: authenticated HTTP face, token identity, at-least-once ack |
 | [`docs/AGENT-NOTES.md`](docs/AGENT-NOTES.md) | the same repository, written for an AI agent working on it |
 
 ## License
