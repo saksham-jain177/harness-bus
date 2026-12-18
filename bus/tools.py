@@ -133,8 +133,20 @@ def bus_ack(msg_ids: list[str], *, participant: str | None = None,
                 unknown.append(msg_id)
                 continue
             s.mark(int(row["seq"]), "delivered")
-            s.advance_cursor(me, int(row["seq"]))
             acked.append(msg_id)
+        # Advance only over the contiguous settled prefix. Acking seq 3
+        # while 1 and 2 are still pending must not move the cursor past
+        # them, or they would never be redelivered.
+        cursor = s.cursor(me)
+        rows = s.db.execute(
+            "SELECT seq, state, sender, recipient FROM messages "
+            "WHERE seq > ? ORDER BY seq", (cursor,)).fetchall()
+        for row in rows:
+            relevant = row["sender"] != me and row["recipient"] in (me, "*")
+            if relevant and row["state"] == "pending":
+                break
+            cursor = int(row["seq"])
+        s.advance_cursor(me, cursor)
         return {"participant": me, "acked": acked, "unknown": unknown,
                 "cursor": s.cursor(me)}
     finally:

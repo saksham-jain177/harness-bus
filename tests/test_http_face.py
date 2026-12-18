@@ -53,3 +53,14 @@ def test_at_least_once_until_ack(db):
     assert call(db, "alice", "bus_ack", {"msg_ids": [msg_id]})["unknown"]
     assert call(db, "bob", "bus_ack", {"msg_ids": [msg_id]})["acked"]
     assert call(db, "bob", "bus_inbox", {"ack": False})["count"] == 0
+
+
+def test_out_of_order_ack_keeps_unacked_mail(db):
+    call(db, "alice", "bus_post", {"body": "a", "to": "bob"})
+    call(db, "alice", "bus_post", {"body": "b", "to": "bob"})
+    got = call(db, "bob", "bus_inbox", {"ack": False})
+    call(db, "bob", "bus_ack",
+         {"msg_ids": [got["messages"][1]["msg_id"]]})
+    again = call(db, "bob", "bus_inbox", {"ack": False})
+    assert again["count"] == 1
+    assert again["messages"][0]["body"] == "a"

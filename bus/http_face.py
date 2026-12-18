@@ -20,12 +20,17 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import tools
 from .mcp_stdio import PROTOCOL_VERSION, SERVER_INFO
 
 MAX_BODY_BYTES = 256 * 1024
+MAX_CONCURRENT = 16
+SOCKET_TIMEOUT = 30  # seconds; a stalled client must not hold a thread
+
+_slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 
 
 def load_tokens(env: dict | None = None) -> dict[str, str]:
@@ -108,6 +113,17 @@ def handle_rpc(msg: dict, participant: str, db: str | None = None) -> dict | Non
 
 def make_handler(tokens: dict[str, str], db: str | None = None):
     class Handler(BaseHTTPRequestHandler):
+        timeout = SOCKET_TIMEOUT
+
+        def handle(self):  # cap concurrent handlers; excess gets 503
+            if not _slots.acquire(blocking=False):
+                self.close_connection = True
+                return
+            try:
+                super().handle()
+            finally:
+                _slots.release()
+
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()
             self.send_response(status)
@@ -130,13 +146,21 @@ def make_handler(tokens: dict[str, str], db: str | None = None):
             if participant is None:
                 self._send(401, {"ok": False, "error": "unauthorised"})
                 return
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                self._send(400, {"ok": False, "error": "bad content-length"})
+                return
             if length <= 0 or length > MAX_BODY_BYTES:
                 self._send(413, {"ok": False, "error": "body size"})
                 return
             try:
-                msg = json.loads(self.rfile.read(length))
-            except json.JSONDecodeError:
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    self._send(400, {"ok": False, "error": "short body"})
+                    return
+                msg = json.loads(raw)
+            except (json.JSONDecodeError, TimeoutError, ConnectionError):
                 self._send(400, {"ok": False, "error": "parse error"})
                 return
             response = handle_rpc(msg, participant, db=db)

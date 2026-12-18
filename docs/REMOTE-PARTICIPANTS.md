@@ -58,3 +58,12 @@ text; it does not grant authority.
   become real.
 - Bearer tokens are symmetric secrets. Signed envelopes return when a
   second *operator* joins, not merely a second host.
+
+## Transport shape
+
+This face speaks MCP-shaped JSON-RPC over plain HTTPS POST. It is not the
+Streamable HTTP transport: no session id, no SSE stream, no protocol
+version negotiation beyond echoing the client's. The intended consumer is
+a hand-rolled client with a static bearer header. A standard MCP client
+needs the conformance items first; do not point one at this face and
+expect handshake.
