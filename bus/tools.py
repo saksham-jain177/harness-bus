@@ -125,6 +125,7 @@ def bus_ack(msg_ids: list[str], *, participant: str | None = None,
     s = Store(db or _db())
     try:
         acked, unknown = [], []
+        highest = s.cursor(me)
         for msg_id in msg_ids:
             row = s.db.execute(
                 "SELECT seq, sender, recipient FROM messages WHERE msg_id=?",
@@ -132,9 +133,19 @@ def bus_ack(msg_ids: list[str], *, participant: str | None = None,
             if row is None or row["sender"] == me or row["recipient"] not in (me, "*"):
                 unknown.append(msg_id)
                 continue
-            s.mark(int(row["seq"]), "delivered")
-            s.advance_cursor(me, int(row["seq"]))
+            seq = int(row["seq"])
+            s.mark(seq, "delivered")
+            highest = max(highest, seq)
             acked.append(msg_id)
+        # Advance the cursor only past a contiguous acked prefix: an acked
+        # message that sits behind an unacked one must not drag the cursor
+        # over its neighbour, or that neighbour is never redelivered.
+        gap = s.db.execute(
+            "SELECT MIN(seq) AS m FROM messages WHERE state='pending' AND seq<=? "
+            "AND (recipient=? OR recipient='*') AND sender<>?",
+            (highest, me, me)).fetchone()["m"]
+        if gap is None and highest > s.cursor(me):
+            s.advance_cursor(me, highest)
         return {"participant": me, "acked": acked, "unknown": unknown,
                 "cursor": s.cursor(me)}
     finally:

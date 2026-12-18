@@ -108,6 +108,8 @@ def handle_rpc(msg: dict, participant: str, db: str | None = None) -> dict | Non
 
 def make_handler(tokens: dict[str, str], db: str | None = None):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15  # a stalled client must not pin a thread forever
+
         def _send(self, status: int, payload: dict) -> None:
             body = json.dumps(payload).encode()
             self.send_response(status)
@@ -130,7 +132,11 @@ def make_handler(tokens: dict[str, str], db: str | None = None):
             if participant is None:
                 self._send(401, {"ok": False, "error": "unauthorised"})
                 return
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                self._send(400, {"ok": False, "error": "bad content-length"})
+                return
             if length <= 0 or length > MAX_BODY_BYTES:
                 self._send(413, {"ok": False, "error": "body size"})
                 return

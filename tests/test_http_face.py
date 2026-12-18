@@ -53,3 +53,15 @@ def test_at_least_once_until_ack(db):
     assert call(db, "alice", "bus_ack", {"msg_ids": [msg_id]})["unknown"]
     assert call(db, "bob", "bus_ack", {"msg_ids": [msg_id]})["acked"]
     assert call(db, "bob", "bus_inbox", {"ack": False})["count"] == 0
+
+
+def test_ack_out_of_order_keeps_earlier_pending(db):
+    call(db, "alice", "bus_post", {"body": "one", "to": "bob"})
+    call(db, "alice", "bus_post", {"body": "two", "to": "bob"})
+    got = call(db, "bob", "bus_inbox", {"ack": False})
+    assert got["count"] == 2
+    second = got["messages"][1]["msg_id"]
+    assert call(db, "bob", "bus_ack", {"msg_ids": [second]})["acked"]
+    left = call(db, "bob", "bus_inbox", {"ack": False})
+    assert left["count"] == 1
+    assert left["messages"][0]["body"] == "one"
