@@ -2,7 +2,7 @@
 
 Why not the `mcp` SDK: importing it costs ~24 s on this machine (pydantic 1 s,
 httpx 7.8 s, anyio 2.3 s), and it defines one type of MCP server — ours. The
-protocol over stdio is JSON-RPC 2.0, one JSON object per line; four tools and
+protocol over stdio is JSON-RPC 2.0, one JSON object per line; five tools and
 three methods is less code than the dependency.
 """
 

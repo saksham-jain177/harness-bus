@@ -40,8 +40,9 @@ a dependency does not belong in the core.
 bus/store.py        ledger, cursors, retry/dead-letter, prune   <- the deterministic core
 bus/router.py       pump: take pending, hand to an adapter, record the reply
 bus/models.py       Envelope + Receipt dataclasses
-bus/tools.py        the four MCP tools
+bus/tools.py        the five MCP tools
 bus/mcp_stdio.py    stdlib JSON-RPC MCP server (no SDK: importing it costs ~24 s)
+bus/http_face.py    authenticated HTTP/MCP face for remote participants (loopback bind)
 bus/adapters/       one module per harness; each declares wake mode and capabilities
 bin/                entry points: MCP launcher, pump, review handoff, live Hermes run
 tests/              hermetic; a real HTTP stub and a real sqlite fixture, no live harness
