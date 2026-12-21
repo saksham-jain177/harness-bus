@@ -15,7 +15,7 @@ $logonSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStop
 Register-ScheduledTask -TaskName "HermesBusFace" -Action $action -Trigger $atLogon `
     -Settings $logonSettings -Description "Starts the harness-bus HTTP face on 127.0.0.1:8788 after logon. Never touches Tailscale." -Force | Out-Null
 
-$every5 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$every5 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration ([TimeSpan]::MaxValue)
 $watchSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName "HermesBusFaceWatchdog" -Action $action -Trigger $every5 `
