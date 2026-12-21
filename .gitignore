@@ -13,3 +13,4 @@ secrets/
 *.token
 .harness-bus/
 bus-local.toml
+state/
