@@ -5,9 +5,10 @@ HTTPS request can join the bus as a `boundary`/`poll` participant, without
 sharing a machine with the ledger. Nothing here knows a vendor name.
 
 Security model:
-- Binds loopback by default. Put a private-network reverse proxy in front
-  (e.g. `tailscale serve`) for TLS + network reachability; never expose
-  this port publicly.
+- Binds loopback (port 8788) by default. Put a private-network reverse proxy
+  in front (e.g. Tailscale Serve on an explicit HTTPS port: `tailscale serve
+  --bg --https=8443 http://127.0.0.1:8788`) for TLS + network reachability;
+  never expose this port publicly.
 - Each participant has its own bearer token. The token *is* the identity:
   the authenticated participant id is forced as `sender`, whatever the
   request body claims. Revoking a participant = deleting its token.
@@ -172,7 +173,7 @@ def make_handler(tokens: dict[str, str], db: str | None = None):
     return Handler
 
 
-def serve(host: str = "127.0.0.1", port: int = 8787,
+def serve(host: str = "127.0.0.1", port: int = 8788,
           db: str | None = None) -> None:
     tokens = load_tokens()
     if not tokens:

@@ -1,11 +1,16 @@
 """Remote-participant HTTP face: identity is the credential, not a claim."""
 
+import importlib.util
+import inspect
 import json
+from pathlib import Path
 
 import pytest
 
-from bus.http_face import authenticate, handle_rpc, load_tokens
+from bus.http_face import authenticate, handle_rpc, load_tokens, serve
 from bus.store import Store
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture()
@@ -64,3 +69,17 @@ def test_out_of_order_ack_keeps_unacked_mail(db):
     again = call(db, "bob", "bus_inbox", {"ack": False})
     assert again["count"] == 1
     assert again["messages"][0]["body"] == "a"
+
+
+def test_http_default_port_matches_ops_and_doc_names_https_port():
+    """Script and server agree on 8788, and the doc example never publishes a
+    bare port (Tailscale Serve would put that on 443)."""
+    spec = importlib.util.spec_from_file_location("bus_http", ROOT / "bin" / "bus_http.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.DEFAULT_PORT == 8788
+    assert inspect.signature(serve).parameters["port"].default == mod.DEFAULT_PORT
+    doc = mod.__doc__
+    assert "--https=8443" in doc and "http://127.0.0.1:8788" in doc
+    assert "serve --bg 8787" not in doc
+    assert "serve --bg 8788" not in doc
