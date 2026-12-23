@@ -19,6 +19,7 @@ def db(tmp_path):
     s = Store(path)
     s.add_participant("alice", "http", "poll")
     s.add_participant("bob", "http", "poll")
+    s.add_participant("carol", "http", "poll")
     s.close()
     return path
 
@@ -69,6 +70,24 @@ def test_out_of_order_ack_keeps_unacked_mail(db):
     again = call(db, "bob", "bus_inbox", {"ack": False})
     assert again["count"] == 1
     assert again["messages"][0]["body"] == "a"
+
+
+def test_recent_is_scoped_to_participant(db):
+    """A remote token reads its own mail, not other participants' mail."""
+    call(db, "alice", "bus_post", {"body": "a->b", "to": "bob"})
+    call(db, "bob", "bus_post", {"body": "b->a", "to": "alice"})
+    call(db, "alice", "bus_post", {"body": "a->all", "to": "*"})
+    call(db, "bob", "bus_post", {"body": "b->bob", "to": "bob"})
+
+    carol = call(db, "carol", "bus_recent", {"limit": 10})
+    assert carol["participant"] == "carol"
+    assert [m["body"] for m in carol["messages"]] == ["a->all"]
+
+    bob = call(db, "bob", "bus_recent", {"limit": 10})
+    assert [m["body"] for m in bob["messages"]] == ["a->b", "b->a", "a->all", "b->bob"]
+
+    # The limit applies after the visibility filter, not before it.
+    assert call(db, "carol", "bus_recent", {"limit": 1})["messages"][0]["body"] == "a->all"
 
 
 def test_http_default_port_matches_ops_and_doc_names_https_port():

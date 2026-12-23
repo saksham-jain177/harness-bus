@@ -179,10 +179,22 @@ class Store:
         ).fetchone()
         return row is not None
 
-    def recent(self, limit: int = 20) -> list[Envelope]:
-        rows = self.db.execute(
-            "SELECT * FROM messages ORDER BY seq DESC LIMIT ?", (limit,)
-        ).fetchall()
+    def recent(self, limit: int = 20, participant: str | None = None) -> list[Envelope]:
+        """Most recent messages, oldest first.
+
+        With `participant`, only messages that participant can see: sent by it,
+        addressed to it, or broadcast -- the same visibility rule as `pending`.
+        Without it, the whole ledger (local CLI/diagnostics use).
+        """
+        if participant is None:
+            rows = self.db.execute(
+                "SELECT * FROM messages ORDER BY seq DESC LIMIT ?", (limit,)
+            ).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT * FROM messages WHERE sender=? OR recipient=? OR recipient='*' "
+                "ORDER BY seq DESC LIMIT ?", (participant, participant, limit)
+            ).fetchall()
         return [self._to_envelope(r) for r in reversed(rows)]
 
     # ── cursors ─────────────────────────────────────────────────────

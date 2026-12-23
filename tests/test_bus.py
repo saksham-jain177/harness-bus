@@ -121,6 +121,14 @@ def test_inbox_payload_carries_msg_id(store, monkeypatch):
     assert payload["messages"][0]["seq"] == 1
 
 
+def test_recent_can_be_scoped_to_participant(store):
+    store.append(Envelope(body="hermes->qoder", sender="hermes", recipient="qoder"))
+    store.append(Envelope(body="hermes->hermes", sender="hermes", recipient="hermes"))
+
+    assert [e.body for e in store.recent(10)] == ["hermes->qoder", "hermes->hermes"]
+    assert [e.body for e in store.recent(10, participant="qoder")] == ["hermes->qoder"]
+
+
 def test_hop_cap_stops_a_loop(store):
     ok = Envelope(body="ping", sender="hermes", recipient="qoder", hop=6)
     too_far = Envelope(body="ping", sender="hermes", recipient="qoder", hop=7)

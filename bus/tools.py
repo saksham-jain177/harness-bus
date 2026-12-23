@@ -63,7 +63,9 @@ TOOL_SPECS = [
     },
     {
         "name": "bus_recent",
-        "description": "Most recent messages in the ledger, for orientation.",
+        "description": ("Most recent messages visible to this participant (sent by it, "
+                        "addressed to it, or broadcast), for orientation. Does not "
+                        "change delivery state or the cursor."),
         "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}},
     },
 ]
@@ -170,9 +172,12 @@ def bus_status(*, participant: str | None = None, db: str | None = None) -> dict
 
 def bus_recent(limit: int = 10, *, participant: str | None = None,
                db: str | None = None) -> dict:
+    """Recent mail for this participant only; other participants' mail is not shown."""
+    me = participant or _me()
     s = Store(db or _db())
     try:
-        return {"messages": [e.to_json() for e in s.recent(limit)]}
+        return {"participant": me,
+                "messages": [e.to_json() for e in s.recent(limit, participant=me)]}
     finally:
         s.close()
 

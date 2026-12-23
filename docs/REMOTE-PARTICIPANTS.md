@@ -31,6 +31,9 @@ remote harness ──HTTPS (private network)──▶ proxy ──▶ bus http f
   remote participant cannot forge another sender.
 - Revocation is deleting the token. Rotation is replacing it. There are no
   accounts to manage because there is still exactly one human operator.
+- `bus_recent` is scoped the same way as the inbox: it returns only messages
+  the authenticated participant sent, received, or that were broadcast,
+  never another pair's mail.
 
 ## Delivery
 
