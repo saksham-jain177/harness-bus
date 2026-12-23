@@ -11,7 +11,7 @@ model in the delivery path.
 ## Commands
 
 ```bash
-python -m pytest tests -q                 # 19 tests, hermetic, no network
+python -m pytest tests -q                 # 45 tests, hermetic, no network
 python -m bus.cli --db .demo.db demo      # two in-memory participants, one round trip
 python -m bus.cli --db .demo.db status    # counts + participants
 python -m bus.cli --db .demo.db recent --limit 5
@@ -26,8 +26,10 @@ a dependency does not belong in the core.
 
 1. `msg_id` is the idempotency key. Appending the same envelope twice is a no-op that returns
    `duplicate: true`; never "fix" that by always inserting.
-2. Delivery advances a cursor. A message is delivered once, survives restarts, and is never marked
-   delivered by merely being read.
+2. Delivery advances a cursor. A message survives restarts and is not lost while nobody is listening.
+   The contract is at-least-once: a crash between delivery and the cursor advance re-delivers, and
+   `msg_id` is the dedupe key the receiving harness must honour. `bus_inbox` acks on read by default;
+   `bus_inbox(ack=false)` + `bus_ack` is the explicit at-least-once path.
 3. Rows are not deleted on failure. Three failed attempts move a message to `dead`; `prune` removes only
    delivered or dead rows older than the cutoff, never pending ones.
 4. `hop` increments on every reply, and a cap stops ping-pong loops.

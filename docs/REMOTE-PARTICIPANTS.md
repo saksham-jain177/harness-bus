@@ -40,7 +40,8 @@ remote harness ──HTTPS (private network)──▶ proxy ──▶ bus http f
 - `bus_inbox(ack=false)` + `bus_ack(msg_ids)` gives at-least-once delivery:
   a crash after reading but before acking redelivers, and `msg_id` dedupe
   makes processing idempotent. Ack-on-read remains available for local
-  participants that prefer exactly-once reads.
+  participants that prefer a single-step read; it is at-most-once under a
+  crash, so remote participants should use `ack=false` + `bus_ack`.
 - Only the addressed participant can ack a message; unknown or foreign ids
   are reported back, not silently accepted.
 - Hop cap, TTL/dead-letter, and body-size limits apply at the face exactly

@@ -174,7 +174,7 @@ def main() -> int:
     check("inbox carries PONG", any("PONG" in b.upper() for b in bodies), str(bodies)[:120])
 
     again = qoder.call("bus_inbox", {"limit": 10})
-    check("second read is empty (acked exactly once)", again.get("count") == 0, json.dumps(again)[:120])
+    check("second read is empty (acked once)", again.get("count") == 0, json.dumps(again)[:120])
 
     # ── 4. restart survival: post while the client is gone ─────────
     print("\n== 4. offline delivery across a restart ==")

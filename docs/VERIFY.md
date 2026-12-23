@@ -11,9 +11,9 @@ $ python -m pytest tests -q
 ```
 
 Covers: idempotent append · unknown-sender refusal · recipient-scoped inbox · cursor advance ·
-offline message delivered exactly once · three-strike dead-letter · reply recording at hop+1 ·
-hop cap stopping a loop · broadcast fan-out · TTL expiry · OpenBot event-log mapping ·
-Hermes HTTP adapter reply capture.
+offline message delivered once and not redelivered on a second pass · three-strike dead-letter ·
+reply recording at hop+1 · hop cap stopping a loop · broadcast fan-out · TTL expiry · recent scoped
+per participant · OpenBot event-log mapping · Hermes HTTP adapter reply capture.
 
 ```
 $ python -m bus.cli --db .demo.db demo
@@ -98,7 +98,7 @@ PASS  pump delivered 1 and captured 1 reply  [sent=1 replies=1]
 PASS  reply is PONG at hop 1  [hermes->qoder hop=1 body='PONG']
 PASS  inbox has 1 message
 PASS  inbox carries PONG  [['PONG']]
-PASS  second read is empty (acked exactly once)
+PASS  second read is empty (acked once)
 PASS  message survived the restart
 PASS  post from registered sender accepted
 PASS  dead letters stayed zero

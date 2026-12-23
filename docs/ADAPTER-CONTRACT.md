@@ -155,5 +155,6 @@ The claim is only true if this can be demonstrated inside one hour:
 
 1. Add a third participant by config alone (Hermes or Claude Code — both `mcp`/`a2a`).
 2. Send a message from Qoder; confirm it reaches both Hermes and the new participant under one `room_id`.
-3. Kill one participant mid-conversation; confirm messages queue, then arrive on restart exactly once.
+3. Kill one participant mid-conversation; confirm messages queue, then arrive on restart once
+   (at-least-once, deduped by `msg_id`).
 4. Diff the core: zero lines changed.

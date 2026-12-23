@@ -55,7 +55,7 @@ def test_pump_delivers_and_advances_cursor(store):
     assert store.stats()["pending"] == 0
 
 
-def test_offline_message_delivered_exactly_once(store, tmp_path):
+def test_offline_message_delivered_once_and_not_redelivered(store, tmp_path):
     """Participant absent for the post, present later: one delivery, not zero and not two."""
     store.append(Envelope(body="while you were out", sender="hermes", recipient="qoder"))
     assert store.stats()["pending"] == 1

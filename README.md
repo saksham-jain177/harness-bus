@@ -16,8 +16,9 @@ harness A ──write──▶  bus.db  ──read──▶  harness B
    └──── cursor ────────┴──── cursor ──────┘
 ```
 
-One SQLite file. Messages are appended, never edited. Each participant keeps a cursor, so a message is
-delivered exactly once, survives a restart, and can sit for hours until the other side takes a turn.
+One SQLite file. Messages are appended, never edited. Each participant keeps a cursor, so delivery
+survives a restart, is at-least-once with `bus_inbox(ack=false)` + `bus_ack`, and is deduplicated by
+`msg_id`; a message can sit for hours until the other side takes a turn.
 
 Three ideas do all the work:
 
@@ -32,7 +33,7 @@ No harness, no network, no model needed:
 
 ```bash
 python -m bus.cli --db .demo.db demo     # two fake participants, one round trip
-python -m pytest tests -q                # 19 passed
+python -m pytest tests -q                # 45 passed
 ```
 
 Any MCP client gets five tools — `bus_post`, `bus_inbox`, `bus_ack`, `bus_status`, `bus_recent` — from
@@ -58,7 +59,7 @@ Verified live between two harnesses, both directions, threaded:
 | Works | How it was checked |
 |---|---|
 | A turn in one harness becomes a message the other reads | round trip at hop 1, `reply_to` set |
-| Messages survive restarts and arrive exactly once | cursor and restart tests |
+| Messages survive restarts and are deduplicated by `msg_id` | cursor, restart and idempotent-append tests |
 | A silent turn is not a reply | a `[SILENT]` answer is never recorded |
 | Storage stays boring | 588 B per message; 56 MB per 100k; `prune` returns it to kilobytes |
 | A handoff costs ~18 tokens, not ~134k | measured: `docs/MEASUREMENTS.md` |
@@ -72,6 +73,9 @@ Limits, stated rather than hidden:
 - A spawned turn is a full model call. `spawn` is for handoffs and reviews, not for chatter.
 - Anything the bus cannot deliver immediately stays queued, and is reported as queued — never as
   delivered.
+- Delivery is at-least-once, not exactly-once: a crash between the adapter's delivery and the cursor
+  advance re-delivers the message, and `msg_id` is the dedupe key. Ack-on-read is a single-step
+  convenience for local participants, not a guarantee.
 - A harness with no inbound, no readable store and no MCP has no adapter to write. It cannot join.
 
 ## What this is not

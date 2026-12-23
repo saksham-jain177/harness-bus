@@ -15,14 +15,14 @@ A plan, not a promise. Written 2026-12-07, revised the same day after an adversa
 Reading transcripts is real, and so is `grep`. The delta is not "files cannot be searched" — it is:
 
 - **structured addressing** — a message names a recipient and a thread; a file names a directory;
-- **managed delivery** — a cursor that advances once, survives a restart, never double-delivers;
+- **managed delivery** — a cursor that advances after delivery, survives a restart, dedupes on `msg_id`;
 - **provenance** — who asked, who answered, in reply to what, at which hop;
 - **a wake contract** — `inject | boundary | poll` declared per participant, so nobody pretends an IDE
   was interrupted.
 
 That is the sentence that survives an interviewer who has grepped a JSONL:
 
-> Other agents can read your logs. This one gets a letter: addressed, threaded, delivered once,
+> Other agents can read your logs. This one gets a letter: addressed, threaded, deduped by `msg_id`,
 > and replayed on demand — with a queue position that survives a restart.
 
 **The cost claim is a hypothesis, not a fact.** A handoff may cost less than a cold transcript read, but
@@ -85,10 +85,11 @@ The first interview hit is trust, not features:
 - **A delivered message is instructions, not data.** A poisoned line in A becomes a directive for a
   tool-using B. The control is the receiving harness's approvals; the bus never auto-executes delivered
   text, and says so out loud.
-- **Crash semantics.** Exactly-once needs append, cursor and adapter record to agree after a death
-  mid-turn. The cursor advances only after the adapter reports delivery; a crash re-delivers and `msg_id`
-  dedupes. The gateway needs the same retry and idempotency contract, plus request IDs and a defined
-  meaning for 5xx.
+- **Crash semantics.** The contract is at-least-once with `msg_id` dedupe, not exactly-once: the
+  cursor advances only after the adapter reports delivery, so a crash re-delivers and the receiving
+  harness must treat `msg_id` as its idempotency key. True exactly-once would need append, cursor and
+  adapter record to agree after a death mid-turn. The gateway needs the same retry and idempotency
+  contract, plus request IDs and a defined meaning for 5xx.
 - **Where the standards sit.** MCP is tools, A2A is task handoff between HTTP agents, ACP is a host
   spawning an agent CLI, Buzz is a Nostr relay with hook tools. This repo is a local durable ledger; the
   comparison lives in `docs/HOW-IT-WORKS.md` and belongs one click from the README.
